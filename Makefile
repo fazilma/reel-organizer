@@ -22,7 +22,7 @@ api:
 	.venv/bin/uvicorn reelkb.api.main:app --reload --port 8000
 
 worker:
-	.venv/bin/rq worker download transcribe reason --url $${REDIS_URL:-redis://localhost:6379/0}
+	OBJC_DISABLE_INITIALIZE_FORK_SAFETY=YES .venv/bin/rq worker download transcribe reason --url $${REDIS_URL:-redis://localhost:6379/0}
 
 seed:
 	.venv/bin/python -m reelkb.seed
