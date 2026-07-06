@@ -1,4 +1,5 @@
 from reelkb.db import get_conn
+from reelkb.pipeline.download import download_stage
 from reelkb.pipeline.queue import enqueue_stage
 from reelkb.reels import record_failure, set_status
 
@@ -18,7 +19,7 @@ def _not_implemented(name):
 
 
 STAGES = {
-    "download": _not_implemented("download"),
+    "download": download_stage,
     "transcribe": _not_implemented("transcribe"),
     "reason": _not_implemented("reason"),
 }
