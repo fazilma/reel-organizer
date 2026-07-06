@@ -32,3 +32,18 @@ def test_blank_and_no_match(conn):
     _card(conn, "S3", "Docker Networking", "bridge networks explained")
     assert keyword_search(conn, "") == []
     assert keyword_search(conn, "quantum knitting") == []
+
+
+def test_ranking_orders_by_relevance(conn):
+    _card(
+        conn, "R1", "Kubernetes Basics",
+        "an overview of orchestration with a brief mention of docker at the end",
+    )
+    _card(
+        conn, "R2", "Docker Deep Dive: Docker Networking and Docker Compose",
+        "docker bridge networks, docker volumes, and docker compose files explained in depth",
+    )
+
+    results = keyword_search(conn, "docker")
+    assert [r["shortcode"] for r in results] == ["R2", "R1"]
+    assert results[0]["rank"] > results[1]["rank"]
