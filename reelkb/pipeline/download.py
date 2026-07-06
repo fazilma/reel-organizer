@@ -7,6 +7,7 @@ from reelkb.config import DATA_DIR
 from reelkb.reels import get_reel, update_reel_media
 
 ALLOWED_HOSTS = {"instagram.com", "www.instagram.com"}
+VIDEO_EXTS = {".mp4", ".mkv", ".webm", ".mov"}
 HASHTAG_RE = re.compile(r"#(\w+)")
 
 
@@ -42,8 +43,13 @@ def download_stage(conn, reel_id: str) -> None:
     dest = Path(DATA_DIR) / "reels" / reel["shortcode"]
     info = _fetch_with_ytdlp(reel["instagram_url"], dest)
 
-    video = next(dest.glob("video.mp4"), None) or next(dest.glob("video.*"))
-    thumb = next((p for p in dest.glob("video.*") if p.suffix in {".jpg", ".webp", ".png"}), None)
+    video = next((p for p in sorted(dest.glob("video.*")) if p.suffix in VIDEO_EXTS), None)
+    if video is None:
+        raise RuntimeError(f"yt-dlp produced no video file in {dest}")
+    thumb = next(
+        (p for p in sorted(dest.glob("video.*")) if p.suffix in {".jpg", ".jpeg", ".webp", ".png"}),
+        None,
+    )
     caption = info.get("description")
     ts = info.get("timestamp")
 

@@ -49,3 +49,38 @@ def test_download_stage_persists_metadata(conn, tmp_path, monkeypatch):
     assert reel["creator_username"] == "techguy"
     assert float(reel["duration_seconds"]) == 42.5
     assert reel["posted_at"] is not None
+
+
+def test_download_stage_raises_when_no_video_file(conn, tmp_path, monkeypatch):
+    from reelkb.pipeline import download
+
+    monkeypatch.setattr(download, "DATA_DIR", tmp_path)
+
+    def fake_fetch(url, dest):
+        dest.mkdir(parents=True, exist_ok=True)
+        (dest / "video.jpg").write_bytes(b"thumbnail only")
+        return {}
+
+    monkeypatch.setattr(download, "_fetch_with_ytdlp", fake_fetch)
+    rid = insert_reel(conn, "DL2", "https://www.instagram.com/reel/DL2/")
+    with pytest.raises(RuntimeError, match="no video file"):
+        download_stage(conn, rid)
+
+
+def test_download_stage_resolves_non_mp4_video_and_thumbnail(conn, tmp_path, monkeypatch):
+    from reelkb.pipeline import download
+
+    monkeypatch.setattr(download, "DATA_DIR", tmp_path)
+
+    def fake_fetch(url, dest):
+        dest.mkdir(parents=True, exist_ok=True)
+        (dest / "video.webm").write_bytes(b"video")
+        (dest / "video.jpg").write_bytes(b"thumb")
+        return {"description": None, "uploader": None, "timestamp": None, "duration": None}
+
+    monkeypatch.setattr(download, "_fetch_with_ytdlp", fake_fetch)
+    rid = insert_reel(conn, "DL3", "https://www.instagram.com/reel/DL3/")
+    download_stage(conn, rid)
+    reel = get_reel(conn, rid)
+    assert reel["video_path"].endswith("DL3/video.webm")
+    assert reel["thumbnail_path"].endswith("DL3/video.jpg")
