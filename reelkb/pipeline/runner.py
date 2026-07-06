@@ -1,6 +1,7 @@
 from reelkb.db import get_conn
 from reelkb.pipeline.download import download_stage
 from reelkb.pipeline.queue import enqueue_stage
+from reelkb.pipeline.reason import reason_stage
 from reelkb.pipeline.transcribe import transcribe_stage
 from reelkb.reels import record_failure, set_status
 
@@ -13,16 +14,10 @@ STATUS_FOR = {
 }
 
 
-def _not_implemented(name):
-    def fn(conn, reel_id):
-        raise NotImplementedError(f"stage '{name}' not implemented yet")
-    return fn
-
-
 STAGES = {
     "download": download_stage,
     "transcribe": transcribe_stage,
-    "reason": _not_implemented("reason"),
+    "reason": reason_stage,
 }
 
 
