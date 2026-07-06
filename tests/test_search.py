@@ -1,0 +1,34 @@
+import json
+
+from reelkb.reels import insert_reel
+from reelkb.search import keyword_search
+
+
+def _card(conn, shortcode: str, title: str, summary: str) -> str:
+    rid = insert_reel(conn, shortcode, f"https://www.instagram.com/reel/{shortcode}/")
+    conn.execute(
+        "INSERT INTO knowledge_cards (reel_id, title, one_line_summary, detailed_summary, "
+        "main_topic, content_type, card_json) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+        (rid, title, summary[:80], summary, "test", "tutorial", json.dumps({})),
+    )
+    conn.commit()
+    return rid
+
+
+def test_keyword_search_ranks_matches(conn):
+    _card(conn, "S1", "Redis Snapshots Explained", "RDB snapshots persist redis data to disk")
+    _card(conn, "S2", "Rainwater Harvesting Pit", "charcoal and gravel layers recharge groundwater")
+
+    results = keyword_search(conn, "redis snapshots")
+    assert len(results) == 1
+    assert results[0]["shortcode"] == "S1"
+    assert results[0]["title"] == "Redis Snapshots Explained"
+
+    results = keyword_search(conn, "groundwater recharge")
+    assert [r["shortcode"] for r in results] == ["S2"]
+
+
+def test_blank_and_no_match(conn):
+    _card(conn, "S3", "Docker Networking", "bridge networks explained")
+    assert keyword_search(conn, "") == []
+    assert keyword_search(conn, "quantum knitting") == []
