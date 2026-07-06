@@ -32,6 +32,7 @@ def run_stage(stage: str, reel_id: str) -> None:
         else:
             set_status(conn, reel_id, "done")
     except Exception as exc:
+        conn.rollback()
         record_failure(conn, reel_id, repr(exc))
         raise
     finally:

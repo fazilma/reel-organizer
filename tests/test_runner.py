@@ -46,3 +46,22 @@ def test_stage_failure_records_and_reraises(conn, calls, monkeypatch):
     assert reel["status"] == "failed"
     assert "dl failed" in reel["last_error"]
     assert calls["enqueued"] == []
+
+
+def test_stage_failure_inside_sql_still_records(conn, calls, monkeypatch):
+    import psycopg
+
+    monkeypatch.setattr(runner, "get_conn", lambda: conn)
+    monkeypatch.setattr(conn, "close", lambda: None)
+
+    def broken_sql_stage(c, r):
+        c.execute("SELECT * FROM this_table_does_not_exist")
+
+    monkeypatch.setitem(runner.STAGES, "download", broken_sql_stage)
+    rid = insert_reel(conn, "RUN4", "https://www.instagram.com/reel/RUN4/")
+    with pytest.raises(psycopg.errors.UndefinedTable):
+        runner.run_stage("download", rid)
+    reel = get_reel(conn, rid)
+    assert reel["status"] == "failed"
+    assert "UndefinedTable" in reel["last_error"] or "this_table_does_not_exist" in reel["last_error"]
+    assert calls["enqueued"] == []

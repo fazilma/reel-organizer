@@ -26,12 +26,16 @@ def collect_shortcodes(max_new: int, headed: bool) -> list[str]:
         if "accounts/login" in page.url:
             ctx.close()
             raise SystemExit("Not logged in — run: python -m ingest.login")
+        seen: set[str] = set()
         shortcodes: list[str] = []
         for _ in range(MAX_SCROLLS):
             hrefs = page.eval_on_selector_all(
                 "a[href]", "els => els.map(e => e.getAttribute('href'))"
             )
-            shortcodes = extract_shortcodes(hrefs)
+            for sc in extract_shortcodes(hrefs):
+                if sc not in seen:
+                    seen.add(sc)
+                    shortcodes.append(sc)
             if len(shortcodes) >= max_new:
                 break
             page.mouse.wheel(0, 2400)

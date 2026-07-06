@@ -19,6 +19,12 @@ services:
     image: redis:7-alpine
     ports:
       - "6379:6379"
+  # OPERATING RULE (DATA_DIR paths): video_path values are stored as written
+  # by whichever process downloaded them. Host processes write host paths;
+  # containers write /data paths. Run the pipeline in ONE mode at a time:
+  # either seed/worker on the host (make worker), OR crawl on host + all
+  # processing in containers. Mixing modes leaves unreadable video_path rows.
+  # Proper fix (store DATA_DIR-relative paths) is planned for Phase 2.
   api:
     build: .
     ports:
