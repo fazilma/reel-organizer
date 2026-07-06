@@ -1,4 +1,4 @@
-from fastapi import Depends, FastAPI, HTTPException
+from fastapi import Depends, FastAPI, HTTPException, Query
 from pydantic import BaseModel
 
 from reelkb.db import get_conn
@@ -20,7 +20,7 @@ def _jsonable(row: dict) -> dict:
 
 
 @app.get("/reels")
-def list_reels(status: str | None = None, limit: int = 50, conn=Depends(db)):
+def list_reels(status: str | None = None, limit: int = Query(50, ge=1, le=200), conn=Depends(db)):
     if status:
         rows = conn.execute(
             "SELECT * FROM reels WHERE status = %s ORDER BY created_at DESC LIMIT %s",

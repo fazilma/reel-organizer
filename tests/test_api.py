@@ -58,3 +58,10 @@ def test_stats_and_notes(client, conn):
     resp = client.post(f"/reels/{rid}/notes", json={"body": "great explainer"})
     assert resp.status_code == 201
     assert resp.json()["body"] == "great explainer"
+
+
+def test_reels_limit_is_bounded(client, conn):
+    _seed(conn)
+    assert client.get("/reels", params={"limit": 0}).status_code == 422
+    assert client.get("/reels", params={"limit": 100000}).status_code == 422
+    assert client.get("/reels", params={"limit": 1}).status_code == 200
