@@ -19,5 +19,32 @@ services:
     image: redis:7-alpine
     ports:
       - "6379:6379"
+  api:
+    build: .
+    ports:
+      - "8000:8000"
+    environment:
+      DATABASE_URL: postgresql://reelkb:reelkb@postgres:5432/reelkb
+      REDIS_URL: redis://redis:6379/0
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+      DATA_DIR: /data
+    volumes:
+      - ./data:/data
+    depends_on:
+      - postgres
+      - redis
+  worker:
+    build: .
+    command: rq worker download transcribe reason --url redis://redis:6379/0
+    environment:
+      DATABASE_URL: postgresql://reelkb:reelkb@postgres:5432/reelkb
+      REDIS_URL: redis://redis:6379/0
+      OLLAMA_BASE_URL: http://host.docker.internal:11434
+      DATA_DIR: /data
+    volumes:
+      - ./data:/data
+    depends_on:
+      - postgres
+      - redis
 volumes:
   pgdata:
