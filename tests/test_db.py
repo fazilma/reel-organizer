@@ -1,6 +1,6 @@
 def test_schema_creates_all_tables(conn):
     rows = conn.execute(
-        "SELECT table_name FROM information_schema.tables WHERE table_schema='public'"
+        "SELECT name AS table_name FROM sqlite_master WHERE type='table'"
     ).fetchall()
     names = {r["table_name"] for r in rows}
     expected = {

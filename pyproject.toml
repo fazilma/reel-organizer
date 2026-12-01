@@ -7,7 +7,6 @@ name = "reelkb"
 version = "0.1.0"
 requires-python = ">=3.12"
 dependencies = [
-    "psycopg[binary]>=3.1",
     "redis>=5",
     "rq>=1.16",
     "fastapi>=0.110",

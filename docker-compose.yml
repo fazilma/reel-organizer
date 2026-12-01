@@ -1,56 +1,39 @@
 version: "3.9"
 services:
-  postgres:
-    image: pgvector/pgvector:pg16
-    environment:
-      POSTGRES_USER: reelkb
-      POSTGRES_PASSWORD: reelkb
-      POSTGRES_DB: reelkb
-    ports:
-      - "5432:5432"
-    volumes:
-      - pgdata:/var/lib/postgresql/data
-    healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U reelkb"]
-      interval: 5s
-      timeout: 3s
-      retries: 10
   redis:
     image: redis:7-alpine
     ports:
       - "6379:6379"
-  # OPERATING RULE (DATA_DIR paths): video_path values are stored as written
-  # by whichever process downloaded them. Host processes write host paths;
-  # containers write /data paths. Run the pipeline in ONE mode at a time:
-  # either seed/worker on the host (make worker), OR crawl on host + all
-  # processing in containers. Mixing modes leaves unreadable video_path rows.
-  # Proper fix (store DATA_DIR-relative paths) is planned for Phase 2.
+  # OPERATING RULE: the SQLite database (data/reelkb.db) and the media live in
+  # ./data, shared with the host through the bind mount below. Host processes
+  # and these containers must NOT use the database at the same time: SQLite's
+  # WAL locking does not work across Docker Desktop's VM boundary, so
+  # concurrent writers can corrupt it. Run everything on the host
+  # (make worker / make api), OR stop these containers while crawling on the
+  # host and start them afterwards. video_path values are also stored as
+  # written (host paths vs /data paths), so pick one mode per database.
   api:
     build: .
     ports:
       - "8000:8000"
     environment:
-      DATABASE_URL: postgresql://reelkb:reelkb@postgres:5432/reelkb
+      DATABASE_PATH: /data/reelkb.db
       REDIS_URL: redis://redis:6379/0
       OLLAMA_BASE_URL: http://host.docker.internal:11434
       DATA_DIR: /data
     volumes:
       - ./data:/data
     depends_on:
-      - postgres
       - redis
   worker:
     build: .
     command: rq worker download transcribe reason --url redis://redis:6379/0
     environment:
-      DATABASE_URL: postgresql://reelkb:reelkb@postgres:5432/reelkb
+      DATABASE_PATH: /data/reelkb.db
       REDIS_URL: redis://redis:6379/0
       OLLAMA_BASE_URL: http://host.docker.internal:11434
       DATA_DIR: /data
     volumes:
       - ./data:/data
     depends_on:
-      - postgres
       - redis
-volumes:
-  pgdata:

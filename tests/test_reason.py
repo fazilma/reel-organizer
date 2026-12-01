@@ -15,7 +15,7 @@ def _seed_reel(conn, shortcode: str) -> str:
     rid = insert_reel(conn, shortcode, f"https://www.instagram.com/reel/{shortcode}/")
     update_reel_media(conn, rid, caption="redis tips #redis")
     conn.execute(
-        "INSERT INTO reel_transcripts (reel_id, full_text) VALUES (%s, %s)",
+        "INSERT INTO reel_transcripts (reel_id, full_text) VALUES (?, ?)",
         (rid, "today we cover redis snapshots"),
     )
     conn.commit()
@@ -31,7 +31,7 @@ def test_reason_stage_saves_card_and_tags(conn, monkeypatch):
     reason_stage(conn, rid)
 
     card = conn.execute(
-        "SELECT * FROM knowledge_cards WHERE reel_id = %s", (rid,)
+        "SELECT * FROM knowledge_cards WHERE reel_id = ?", (rid,)
     ).fetchone()
     assert card["title"] == "Redis Snapshots Explained"
     assert card["content_type"] == "tutorial"
@@ -41,7 +41,7 @@ def test_reason_stage_saves_card_and_tags(conn, monkeypatch):
         r["name"]
         for r in conn.execute(
             "SELECT t.name FROM tags t JOIN reel_tags rt ON rt.tag_id = t.id "
-            "WHERE rt.reel_id = %s",
+            "WHERE rt.reel_id = ?",
             (rid,),
         ).fetchall()
     }
@@ -56,6 +56,6 @@ def test_reason_stage_is_idempotent(conn, monkeypatch):
     reason_stage(conn, rid)
     reason_stage(conn, rid)  # must not raise on conflict
     n = conn.execute(
-        "SELECT count(*) AS n FROM knowledge_cards WHERE reel_id = %s", (rid,)
+        "SELECT count(*) AS n FROM knowledge_cards WHERE reel_id = ?", (rid,)
     ).fetchone()["n"]
     assert n == 1

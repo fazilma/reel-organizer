@@ -1,136 +1,147 @@
-CREATE EXTENSION IF NOT EXISTS vector;
-
-DO $$ BEGIN
-  CREATE TYPE reel_status AS ENUM (
-    'queued','downloading','transcribing','ocr','vision',
-    'reasoning','embedding','done','failed'
-  );
-EXCEPTION WHEN duplicate_object THEN NULL; END $$;
+-- SQLite schema. Idempotent: safe to re-apply (IF NOT EXISTS everywhere).
+-- Columns declared JSON are decoded to Python objects by reelkb.db.get_conn.
 
 CREATE TABLE IF NOT EXISTS reels (
-  id               UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+  id               TEXT PRIMARY KEY DEFAULT (lower(hex(randomblob(16)))),
   shortcode        TEXT UNIQUE NOT NULL,
   instagram_url    TEXT NOT NULL,
   creator_username TEXT,
   caption          TEXT,
-  hashtags         TEXT[],
-  posted_at        TIMESTAMPTZ,
-  saved_at         TIMESTAMPTZ,
+  hashtags         JSON,
+  posted_at        TEXT,
+  saved_at         TEXT,
   duration_seconds NUMERIC,
   video_path       TEXT,
   thumbnail_path   TEXT,
-  raw_metadata     JSONB,
-  status           reel_status NOT NULL DEFAULT 'queued',
-  retry_count      INT NOT NULL DEFAULT 0,
+  raw_metadata     JSON,
+  status           TEXT NOT NULL DEFAULT 'queued' CHECK (status IN (
+    'queued','downloading','transcribing','ocr','vision',
+    'reasoning','embedding','done','failed'
+  )),
+  retry_count      INTEGER NOT NULL DEFAULT 0,
   last_error       TEXT,
-  created_at       TIMESTAMPTZ NOT NULL DEFAULT now(),
-  updated_at       TIMESTAMPTZ NOT NULL DEFAULT now()
+  created_at       TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at       TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS reel_transcripts (
-  reel_id   UUID PRIMARY KEY REFERENCES reels(id) ON DELETE CASCADE,
+  reel_id   TEXT PRIMARY KEY REFERENCES reels(id) ON DELETE CASCADE,
   language  TEXT,
   full_text TEXT,
-  segments  JSONB
+  segments  JSON
 );
 
 CREATE TABLE IF NOT EXISTS reel_ocr_text (
-  id       BIGSERIAL PRIMARY KEY,
-  reel_id  UUID REFERENCES reels(id) ON DELETE CASCADE,
+  id       INTEGER PRIMARY KEY,
+  reel_id  TEXT REFERENCES reels(id) ON DELETE CASCADE,
   frame_ts NUMERIC,
   text     TEXT
 );
 
 CREATE TABLE IF NOT EXISTS reel_visual_notes (
-  id            BIGSERIAL PRIMARY KEY,
-  reel_id       UUID REFERENCES reels(id) ON DELETE CASCADE,
+  id            INTEGER PRIMARY KEY,
+  reel_id       TEXT REFERENCES reels(id) ON DELETE CASCADE,
   frame_ts      NUMERIC,
   description   TEXT,
-  content_flags TEXT[]
+  content_flags JSON
 );
 
 CREATE TABLE IF NOT EXISTS knowledge_cards (
-  reel_id                 UUID PRIMARY KEY REFERENCES reels(id) ON DELETE CASCADE,
+  reel_id                 TEXT PRIMARY KEY REFERENCES reels(id) ON DELETE CASCADE,
   title                   TEXT,
   one_line_summary        TEXT,
   detailed_summary        TEXT,
   main_topic              TEXT,
   content_type            TEXT,
   difficulty_level        TEXT,
-  educational_value       SMALLINT,
-  entertainment_value     SMALLINT,
+  educational_value       INTEGER,
+  entertainment_value     INTEGER,
   confidence_score        NUMERIC,
   evergreen_score         NUMERIC,
   usefulness_score        NUMERIC,
   watch_again_probability NUMERIC,
   why_saved_guess         TEXT,
-  card_json               JSONB,
-  search_vector tsvector GENERATED ALWAYS AS (
-    to_tsvector('english', coalesce(title,'') || ' ' || coalesce(detailed_summary,''))
-  ) STORED
+  card_json               JSON
 );
-CREATE INDEX IF NOT EXISTS knowledge_cards_search_idx
-  ON knowledge_cards USING GIN (search_vector);
+
+-- Full-text index over cards, kept in sync by the triggers below.
+CREATE VIRTUAL TABLE IF NOT EXISTS knowledge_cards_fts USING fts5(
+  reel_id UNINDEXED, title, detailed_summary, tokenize = 'porter unicode61'
+);
+
+CREATE TRIGGER IF NOT EXISTS knowledge_cards_ai AFTER INSERT ON knowledge_cards BEGIN
+  INSERT INTO knowledge_cards_fts (reel_id, title, detailed_summary)
+  VALUES (new.reel_id, new.title, new.detailed_summary);
+END;
+
+CREATE TRIGGER IF NOT EXISTS knowledge_cards_au AFTER UPDATE ON knowledge_cards BEGIN
+  DELETE FROM knowledge_cards_fts WHERE reel_id = old.reel_id;
+  INSERT INTO knowledge_cards_fts (reel_id, title, detailed_summary)
+  VALUES (new.reel_id, new.title, new.detailed_summary);
+END;
+
+CREATE TRIGGER IF NOT EXISTS knowledge_cards_ad AFTER DELETE ON knowledge_cards BEGIN
+  DELETE FROM knowledge_cards_fts WHERE reel_id = old.reel_id;
+END;
 
 CREATE TABLE IF NOT EXISTS tags (
-  id   BIGSERIAL PRIMARY KEY,
+  id   INTEGER PRIMARY KEY,
   name TEXT UNIQUE NOT NULL,
   type TEXT NOT NULL
 );
 
 CREATE TABLE IF NOT EXISTS reel_tags (
-  reel_id UUID REFERENCES reels(id) ON DELETE CASCADE,
-  tag_id  BIGINT REFERENCES tags(id) ON DELETE CASCADE,
+  reel_id TEXT REFERENCES reels(id) ON DELETE CASCADE,
+  tag_id  INTEGER REFERENCES tags(id) ON DELETE CASCADE,
   weight  NUMERIC DEFAULT 1.0,
   PRIMARY KEY (reel_id, tag_id)
 );
 
+-- shortcut: vector stored as a raw BLOB with no ANN index; add sqlite-vec when Phase 2 embeddings land.
 CREATE TABLE IF NOT EXISTS embeddings (
-  id          BIGSERIAL PRIMARY KEY,
-  reel_id     UUID REFERENCES reels(id) ON DELETE CASCADE,
+  id          INTEGER PRIMARY KEY,
+  reel_id     TEXT REFERENCES reels(id) ON DELETE CASCADE,
   source      TEXT,
-  chunk_index INT DEFAULT 0,
+  chunk_index INTEGER DEFAULT 0,
   source_text TEXT,
-  vector      vector(768)
+  vector      BLOB
 );
-CREATE INDEX IF NOT EXISTS embeddings_vector_idx
-  ON embeddings USING hnsw (vector vector_cosine_ops);
 
 CREATE TABLE IF NOT EXISTS concept_edges (
-  tag_a_id BIGINT REFERENCES tags(id),
-  tag_b_id BIGINT REFERENCES tags(id),
-  co_occurrence_count INT DEFAULT 1,
+  tag_a_id INTEGER REFERENCES tags(id),
+  tag_b_id INTEGER REFERENCES tags(id),
+  co_occurrence_count INTEGER DEFAULT 1,
   weight NUMERIC,
   PRIMARY KEY (tag_a_id, tag_b_id),
   CHECK (tag_a_id < tag_b_id)
 );
 
 CREATE TABLE IF NOT EXISTS collections (
-  id BIGSERIAL PRIMARY KEY,
+  id INTEGER PRIMARY KEY,
   name TEXT NOT NULL,
   description TEXT,
-  created_at TIMESTAMPTZ DEFAULT now()
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS collection_reels (
-  collection_id BIGINT REFERENCES collections(id) ON DELETE CASCADE,
-  reel_id UUID REFERENCES reels(id) ON DELETE CASCADE,
-  added_at TIMESTAMPTZ DEFAULT now(),
+  collection_id INTEGER REFERENCES collections(id) ON DELETE CASCADE,
+  reel_id TEXT REFERENCES reels(id) ON DELETE CASCADE,
+  added_at TEXT DEFAULT CURRENT_TIMESTAMP,
   PRIMARY KEY (collection_id, reel_id)
 );
 
 CREATE TABLE IF NOT EXISTS notes (
-  id BIGSERIAL PRIMARY KEY,
-  reel_id UUID REFERENCES reels(id) ON DELETE CASCADE,
+  id INTEGER PRIMARY KEY,
+  reel_id TEXT REFERENCES reels(id) ON DELETE CASCADE,
   body TEXT NOT NULL,
-  created_at TIMESTAMPTZ DEFAULT now()
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE IF NOT EXISTS chat_messages (
-  id BIGSERIAL PRIMARY KEY,
-  session_id UUID NOT NULL,
+  id INTEGER PRIMARY KEY,
+  session_id TEXT NOT NULL,
   role TEXT NOT NULL,
   content TEXT NOT NULL,
-  cited_reel_ids UUID[],
-  created_at TIMESTAMPTZ DEFAULT now()
+  cited_reel_ids JSON,
+  created_at TEXT DEFAULT CURRENT_TIMESTAMP
 );

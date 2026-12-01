@@ -28,7 +28,7 @@ def test_transcribe_stage_upserts_transcript(conn, tmp_path, monkeypatch):
     transcribe_stage(conn, rid)  # idempotent re-run must not raise
 
     row = conn.execute(
-        "SELECT * FROM reel_transcripts WHERE reel_id = %s", (rid,)
+        "SELECT * FROM reel_transcripts WHERE reel_id = ?", (rid,)
     ).fetchone()
     assert row["language"] == "en"
     assert row["full_text"] == "Redis snapshots explained simply"

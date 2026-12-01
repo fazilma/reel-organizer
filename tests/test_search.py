@@ -8,7 +8,7 @@ def _card(conn, shortcode: str, title: str, summary: str) -> str:
     rid = insert_reel(conn, shortcode, f"https://www.instagram.com/reel/{shortcode}/")
     conn.execute(
         "INSERT INTO knowledge_cards (reel_id, title, one_line_summary, detailed_summary, "
-        "main_topic, content_type, card_json) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+        "main_topic, content_type, card_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
         (rid, title, summary[:80], summary, "test", "tutorial", json.dumps({})),
     )
     conn.commit()
@@ -47,3 +47,14 @@ def test_ranking_orders_by_relevance(conn):
     results = keyword_search(conn, "docker")
     assert [r["shortcode"] for r in results] == ["R2", "R1"]
     assert results[0]["rank"] > results[1]["rank"]
+
+
+def test_fts_index_follows_updates_and_ignores_query_syntax(conn):
+    rid = _card(conn, "U1", "Docker Basics", "containers explained")
+    conn.execute("UPDATE knowledge_cards SET title = ? WHERE reel_id = ?", ("Redis Basics", rid))
+    conn.commit()
+    assert keyword_search(conn, "docker") == []
+    assert [r["shortcode"] for r in keyword_search(conn, "redis")] == ["U1"]
+    # FTS5 operators and quotes in user input must not raise
+    assert [r["shortcode"] for r in keyword_search(conn, 'redis AND "basics -x:')] == []
+    assert [r["shortcode"] for r in keyword_search(conn, '"redis" (basics)')] == ["U1"]

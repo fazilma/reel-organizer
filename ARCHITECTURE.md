@@ -2,6 +2,8 @@
 
 **Scope:** Personal, single-user, local-first tool with a documented cloud-deployment path. Open-source/self-hosted AI models by default. Ingestion via browser automation against your own logged-in Instagram session.
 
+> **Update (2026-12-01): the database is now SQLite, not Postgres.** The sections below still describe the original Postgres + pgvector design. What changed: tables and columns are the same; `tsvector`/GIN search became an FTS5 table (`knowledge_cards_fts`, porter stemming, `bm25` ranking) kept in sync by triggers; the `reel_status` enum became a `CHECK` constraint; JSONB and array columns became JSON text; `embeddings.vector` is a BLOB until Phase 2 adds sqlite-vec (the vector option from the original single-process design); the Postgres container is gone. Trade-off: SQLite allows one writer at a time, and host processes and containers must not use the database file concurrently. See [db/README.md](db/README.md).
+
 ---
 
 ## 0. Design Principles (from requirements → decisions)

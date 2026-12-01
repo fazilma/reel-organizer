@@ -17,12 +17,12 @@ def _seed(conn):
     rid = insert_reel(conn, "API1", "https://www.instagram.com/reel/API1/")
     conn.execute(
         "INSERT INTO knowledge_cards (reel_id, title, one_line_summary, detailed_summary, "
-        "main_topic, content_type, card_json) VALUES (%s, %s, %s, %s, %s, %s, %s)",
+        "main_topic, content_type, card_json) VALUES (?, ?, ?, ?, ?, ?, ?)",
         (rid, "Docker Compose Basics", "Compose in one minute", "Full compose walkthrough",
          "docker", "tutorial", json.dumps({})),
     )
     conn.execute(
-        "INSERT INTO reel_transcripts (reel_id, full_text) VALUES (%s, %s)",
+        "INSERT INTO reel_transcripts (reel_id, full_text) VALUES (?, ?)",
         (rid, "docker compose up"),
     )
     conn.commit()

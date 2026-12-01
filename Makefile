@@ -1,7 +1,7 @@
 .PHONY: up down logs venv install test api worker seed requeue
 
 up:
-	docker compose up -d postgres redis
+	docker compose up -d redis
 
 down:
 	docker compose down

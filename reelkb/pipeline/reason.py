@@ -47,7 +47,7 @@ Rules:
 def reason_stage(conn, reel_id: str) -> None:
     reel = get_reel(conn, reel_id)
     tr = conn.execute(
-        "SELECT full_text FROM reel_transcripts WHERE reel_id = %s", (reel_id,)
+        "SELECT full_text FROM reel_transcripts WHERE reel_id = ?", (reel_id,)
     ).fetchone()
     transcript = (tr["full_text"] if tr else "") or "(no speech detected)"
 
@@ -65,7 +65,7 @@ def save_card(conn, reel_id: str, card: dict) -> None:
     conn.execute(
         "INSERT INTO knowledge_cards "
         "(reel_id, title, one_line_summary, detailed_summary, main_topic, content_type, card_json) "
-        "VALUES (%s, %s, %s, %s, %s, %s, %s) "
+        "VALUES (?, ?, ?, ?, ?, ?, ?) "
         "ON CONFLICT (reel_id) DO UPDATE SET "
         "title = EXCLUDED.title, one_line_summary = EXCLUDED.one_line_summary, "
         "detailed_summary = EXCLUDED.detailed_summary, main_topic = EXCLUDED.main_topic, "
@@ -80,12 +80,12 @@ def save_card(conn, reel_id: str, card: dict) -> None:
         if not name:
             continue
         tag = conn.execute(
-            "INSERT INTO tags (name, type) VALUES (%s, 'keyword') "
+            "INSERT INTO tags (name, type) VALUES (?, 'keyword') "
             "ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id",
             (name,),
         ).fetchone()
         conn.execute(
-            "INSERT INTO reel_tags (reel_id, tag_id) VALUES (%s, %s) ON CONFLICT DO NOTHING",
+            "INSERT INTO reel_tags (reel_id, tag_id) VALUES (?, ?) ON CONFLICT DO NOTHING",
             (reel_id, tag["id"]),
         )
     conn.commit()

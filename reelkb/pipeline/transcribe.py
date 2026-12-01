@@ -39,7 +39,7 @@ def transcribe_stage(conn, reel_id: str) -> None:
         full_text = " ".join(s["text"] for s in segs)
         conn.execute(
             "INSERT INTO reel_transcripts (reel_id, language, full_text, segments) "
-            "VALUES (%s, %s, %s, %s) "
+            "VALUES (?, ?, ?, ?) "
             "ON CONFLICT (reel_id) DO UPDATE SET "
             "language = EXCLUDED.language, full_text = EXCLUDED.full_text, "
             "segments = EXCLUDED.segments",
